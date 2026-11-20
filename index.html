@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pantau Bank Jatim: BRI dibanding bank lain</title>
+<style>
+:root{--bg:#f2f4f7;--card:#fff;--tx:#10243b;--mu:#5f6f82;--bd:#dde3ea;--bri:#00529c;--oth:#a9b6c6;--pos:#2e8b6a;--neg:#c8402f;--neu:#b7c0cb}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1520;--card:#141f2d;--tx:#e6edf5;--mu:#8a9bb0;--bd:#25344a;--bri:#5aa8f0;--oth:#4a5b72;--pos:#43b68f;--neg:#ef6b5a;--neu:#51617a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+header{padding:28px 24px 8px;max-width:1180px;margin:auto}h1{font-size:26px;margin:0 0 4px;letter-spacing:-.01em}
+.sub{color:var(--mu);margin:0}.demo{background:#fff3cd;color:#664d03;padding:8px 24px;text-align:center;font-size:13px}
+main{max-width:1180px;margin:auto;padding:12px 24px 48px;display:grid;gap:16px;grid-template-columns:repeat(12,1fr)}
+.bar{grid-column:1/-1;display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+select{background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:6px;padding:7px 10px;font:inherit}
+select:focus-visible,a:focus-visible{outline:2px solid var(--bri);outline-offset:2px}
+section{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:16px 18px;grid-column:span 12;min-width:0}
+@media(min-width:900px){.s4{grid-column:span 4}.s6{grid-column:span 6}.s8{grid-column:span 8}}
+h2{font-size:15px;margin:0 0 12px}.note{color:var(--mu);font-size:12.5px;margin:8px 0 0}
+.kpi{grid-column:span 6;padding:14px 18px}@media(min-width:900px){.kpi{grid-column:span 3}}
+.kpi b{font-size:30px;display:block;line-height:1.1}.kpi span{color:var(--mu);font-size:13px}
+.alert{grid-column:1/-1;border-left:4px solid var(--neg);background:var(--card);padding:12px 16px;border-radius:4px;display:none}
+.row{display:grid;grid-template-columns:92px 1fr 44px;gap:8px;align-items:center;margin:6px 0;font-size:13.5px}
+.row.me b{color:var(--bri)}.trk{height:14px;background:var(--bg);border-radius:3px;display:flex;overflow:hidden}.trk i{display:block;height:100%}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:6px 8px;text-align:center}th{font-weight:600;color:var(--mu)}td:first-child,th:first-child{text-align:left}
+.scroll{overflow-x:auto}
+.n{padding:10px 0;border-top:1px solid var(--bd)}.n:first-child{border:0}.n a{color:var(--tx);text-decoration:none;font-weight:600}.n a:hover{text-decoration:underline}
+.m{color:var(--mu);font-size:12.5px;margin-top:2px}.tg{display:inline-block;border:1px solid var(--bd);border-radius:4px;padding:0 6px;margin-right:4px;font-size:12px}
+.tg.negatif{color:var(--neg);border-color:var(--neg)}.tg.positif{color:var(--pos);border-color:var(--pos)}
+.lg{display:flex;gap:14px;font-size:12.5px;color:var(--mu);margin-bottom:8px}.lg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
+#tip{position:fixed;z-index:9;pointer-events:none;background:var(--tx);color:var(--bg);padding:7px 10px;border-radius:5px;font-size:12.5px;line-height:1.4;max-width:280px;white-space:pre-line;display:none}
+[data-tip]{cursor:default}.i{display:inline-block;margin-left:6px;color:var(--mu);font-weight:400;cursor:help}.i:focus-visible{outline:2px solid var(--bri);border-radius:3px}
+#trend svg{touch-action:pan-y}[data-tip]{-webkit-tap-highlight-color:transparent}
+</style></head><body>
+<div id="demo" class="demo" hidden>Data contoh sintetis untuk uji tampilan. Jalankan <code>python pipeline.py</code> untuk data berita nyata.</div>
+<header><h1>Pantau Bank Jatim</h1><p class="sub">Berita dan isu BRI dibanding bank lain di Jawa Timur. <span id="upd"></span> Arahkan kursor atau ketuk grafik untuk melihat detail.</p></header>
+<main>
+<div class="bar"><label>Periode <select id="fd"><option value="7">7 hari</option><option value="30" selected>30 hari</option><option value="90">90 hari</option></select></label>
+<label>Wilayah <select id="fr"></select></label><label>Bank di daftar berita <select id="fb"></select></label></div>
+<div id="alert" class="alert"></div>
+<section class="kpi" data-tip="Jumlah klaster berita yang menyebut BRI pada periode dan wilayah terpilih."><span>Berita BRI</span><b id="k1"></b></section>
+<section class="kpi" data-tip="Porsi berita BRI dari seluruh berita bank yang dipantau."><span>Share of voice BRI</span><b id="k2"></b></section>
+<section class="kpi" data-tip="(Berita positif − negatif) dibagi total berita BRI, dalam persen. Di atas 0 berarti lebih banyak positif."><span>Sentimen bersih BRI</span><b id="k3"></b></section>
+<section class="kpi" data-tip="Topik dengan berita negatif BRI paling banyak; angka dalam kurung adalah jumlahnya."><span>Isu negatif terbanyak BRI</span><b id="k4" style="font-size:19px;padding-top:8px"></b></section>
+<section class="s6"><h2>Share of voice <span class="i" tabindex="0" data-tip="Perbandingan jumlah berita antarbank. Arahkan kursor ke batang untuk melihat angka dan persentasenya.">ⓘ</span></h2><div id="sov"></div><p class="note">Jumlah klaster berita yang menyebut bank, bukan jumlah salinan di tiap media.</p></section>
+<section class="s6"><h2>Sentimen per bank <span class="i" tabindex="0" data-tip="Komposisi berita positif, netral, dan negatif tiap bank. Arahkan kursor ke tiap segmen untuk detail.">ⓘ</span></h2><div class="lg"><span><i style="background:var(--pos)"></i>positif</span><span><i style="background:var(--neu)"></i>netral</span><span><i style="background:var(--neg)"></i>negatif</span></div><div id="sent"></div></section>
+<section class="s8"><h2>Berita BRI per hari <span class="i" tabindex="0" data-tip="Jumlah berita BRI tiap hari. Bagian merah adalah berita negatif. Arahkan kursor ke satu hari untuk melihat tanggal dan angkanya.">ⓘ</span></h2><div class="lg"><span><i style="background:var(--bri)"></i>semua</span><span><i style="background:var(--neg)"></i>negatif</span></div><div id="trend"></div><p class="note">Sumbu X: tanggal. Sumbu Y: jumlah berita BRI per hari.</p></section>
+<section class="s4"><h2>Isu terbanyak BRI per wilayah <span class="i" tabindex="0" data-tip="Delapan wilayah dengan berita BRI terbanyak beserta topik dominannya.">ⓘ</span></h2><div id="reg"></div></section>
+<section><h2>Peta isu: bank × topik (jumlah berita; merah = porsi negatif tinggi) <span class="i" tabindex="0" data-tip="Angka dalam sel adalah jumlah berita. Sel merah berarti lebih dari 40% beritanya negatif. Tanda titik berarti tidak ada berita.">ⓘ</span></h2><div class="scroll" id="heat"></div></section>
+<section><h2>Berita terbaru <span class="i" tabindex="0" data-tip="30 berita terbaru sesuai filter. Klik judul untuk membuka sumber asli.">ⓘ</span></h2><div id="news"></div><p class="note">Hanya judul dan tautan ke sumber. Sentimen dan topik dari aturan kata kunci; belum menggantikan penilaian analis.</p></section>
+</main>
+<div id="tip" role="tooltip"></div>
+<script src="data.js"></script>
+<script>
+const D=window.DATA,$=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const A=D.articles.map(a=>({...a,t:new Date(a.date)})),ME="BRI",st={days:30,region:"",bank:"Semua"};
+$("#demo").hidden=!D.demo;$("#upd").textContent="Diperbarui "+new Date(D.generated).toLocaleString("id-ID");
+const fill=(id,arr)=>$(id).innerHTML=arr.map(v=>`<option value="${esc(v[0])}">${esc(v[1])}</option>`).join("");
+fill("#fr",[["","Seluruh Jawa Timur"],...D.regions.map(r=>[r,r])]);fill("#fb",[["Semua","Semua bank"],...D.banks.map(b=>[b,b])]);
+$("#fd").onchange=e=>{st.days=+e.target.value;go()};$("#fr").onchange=e=>{st.region=e.target.value;go()};$("#fb").onchange=e=>{st.bank=e.target.value;go()};
+const net=s=>s.n?Math.round((s.pos-s.neg)/s.n*100):0;
+function stats(L){const o={};D.banks.forEach(b=>o[b]={n:0,pos:0,neg:0,neu:0});
+ L.forEach(a=>a.banks.forEach(b=>{const s=o[b];if(!s)return;s.n++;s[a.sentiment==="positif"?"pos":a.sentiment==="negatif"?"neg":"neu"]++}));return o}
+function go(){
+ const L=A.filter(a=>a.t>=Date.now()-st.days*864e5&&(!st.region||a.region===st.region)),S=stats(L),me=S[ME],tot=Object.values(S).reduce((x,s)=>x+s.n,0);
+ $("#k1").textContent=me.n;$("#k2").textContent=tot?Math.round(me.n/tot*100)+"%":"0%";
+ $("#k3").textContent=(net(me)>0?"+":"")+net(me);
+ const tc={};L.filter(a=>a.banks.includes(ME)&&a.sentiment==="negatif").forEach(a=>tc[a.topic]=(tc[a.topic]||0)+1);
+ const top=Object.entries(tc).sort((a,b)=>b[1]-a[1])[0];$("#k4").textContent=top?`${top[0]} (${top[1]})`:"Tidak ada";
+ const mx=Math.max(1,...Object.values(S).map(s=>s.n));
+ $("#sov").innerHTML=D.banks.map(b=>`<div class="row ${b===ME?"me":""}" data-tip="${esc(b)}: ${S[b].n} berita (${tot?Math.round(S[b].n/tot*100):0}% dari seluruh berita bank)"><b>${esc(b)}</b><div class="trk"><i style="width:${S[b].n/mx*100}%;background:${b===ME?"var(--bri)":"var(--oth)"}"></i></div><span>${S[b].n}</span></div>`).join("");
+ $("#sent").innerHTML=D.banks.map(b=>{const s=S[b],p=x=>s.n?x/s.n*100:0,seg=(k,l,c)=>`<i data-tip="${esc(b)}: ${l} ${s[k]} berita (${Math.round(p(s[k]))}%)" style="width:${p(s[k])}%;background:${c}"></i>`;return `<div class="row ${b===ME?"me":""}" data-tip="${esc(b)}: ${s.n} berita. Sentimen bersih ${net(s)}"><b>${esc(b)}</b><div class="trk">${seg("pos","positif","var(--pos)")}${seg("neu","netral","var(--neu)")}${seg("neg","negatif","var(--neg)")}</div><span>${net(s)}</span></div>`}).join("")+`<p class="note">Angka di kanan = sentimen bersih (positif − negatif, % dari berita).</p>`;
+ trend();regions(L);heat(L);news(L)}
+function trend(){const days=Math.min(st.days,60),sod=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime(),T=sod(new Date()),C=Array.from({length:days},()=>({n:0,neg:0}));
+ A.filter(a=>a.banks.includes(ME)&&(!st.region||a.region===st.region)).forEach(a=>{const i=days-1-Math.round((T-sod(a.t))/864e5);if(i>=0&&i<days){C[i].n++;if(a.sentiment==="negatif")C[i].neg++}});
+ const m=Math.max(1,...C.map(c=>c.n)),W=700,H=150,L0=30,bw=(W-L0)/days,dt=i=>new Date(T-(days-1-i)*864e5),
+  fs=i=>dt(i).toLocaleDateString("id-ID",{day:"numeric",month:"short"}),fl=i=>dt(i).toLocaleDateString("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric"}),step=Math.ceil(days/8);
+ let g=`<svg viewBox="0 0 ${W} ${H+30}" width="100%" role="img" aria-label="Jumlah berita BRI per hari">`;
+ [0,.5,1].forEach(f=>{const y=H-f*H;g+=`<line x1="${L0}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--bd)"/><text x="${L0-5}" y="${y+4}" font-size="11" fill="var(--mu)" text-anchor="end">${Math.round(f*m)}</text>`});
+ C.forEach((c,i)=>{const x=L0+i*bw;g+=`<g data-tip="${esc(fl(i))}\n${c.n} berita BRI, ${c.neg} negatif"><rect x="${x}" y="0" width="${bw}" height="${H}" fill="transparent"/><rect x="${x+1}" y="${H-c.n/m*H}" width="${bw-2}" height="${c.n/m*H}" fill="var(--bri)"/><rect x="${x+1}" y="${H-c.neg/m*H}" width="${bw-2}" height="${c.neg/m*H}" fill="var(--neg)"/></g>`;
+  if((days-1-i)%step===0)g+=`<line x1="${x+bw/2}" x2="${x+bw/2}" y1="${H}" y2="${H+4}" stroke="var(--mu)"/><text x="${x+bw/2}" y="${H+17}" font-size="11" fill="var(--mu)" text-anchor="middle">${esc(fs(i))}</text>`});
+ $("#trend").innerHTML=g+"</svg>";
+ const neg=C.map(c=>c.neg),last=neg[days-1],prev=neg.slice(0,-1),mu=prev.reduce((a,b)=>a+b,0)/Math.max(1,prev.length),sd=Math.sqrt(prev.reduce((a,b)=>a+(b-mu)**2,0)/Math.max(1,prev.length)),al=$("#alert");
+ if(last>=3&&last>mu+2*sd){al.style.display="block";al.innerHTML=`<b>Lonjakan berita negatif BRI hari ini:</b> ${last} berita, rata-rata harian ${mu.toFixed(1)}.`}else al.style.display="none"}
+function regions(L){const c={};L.filter(a=>a.banks.includes(ME)&&a.region).forEach(a=>{c[a.region]=c[a.region]||{n:0,t:{}};c[a.region].n++;c[a.region].t[a.topic]=(c[a.region].t[a.topic]||0)+1});
+ const r=Object.entries(c).sort((a,b)=>b[1].n-a[1].n).slice(0,8);
+ $("#reg").innerHTML=r.length?r.map(([k,v])=>`<div class="n" data-tip="${esc(k+": "+v.n+" berita BRI. Topik: "+Object.entries(v.t).sort((a,b)=>b[1]-a[1]).map(e=>e[0]+" ("+e[1]+")").join(", "))}"><b>${esc(k)}</b> <span class="m">${v.n} berita</span><div class="m">${esc(Object.entries(v.t).sort((a,b)=>b[1]-a[1])[0][0])}</div></div>`).join(""):'<p class="note">Belum ada berita BRI yang ditandai wilayah pada filter ini.</p>'}
+function heat(L){const c={};let mx=1;D.banks.forEach(b=>c[b]={});
+ L.forEach(a=>a.banks.forEach(b=>{if(!c[b])return;const x=c[b][a.topic]=c[b][a.topic]||{n:0,neg:0};x.n++;if(a.sentiment==="negatif")x.neg++;mx=Math.max(mx,x.n)}));
+ $("#heat").innerHTML=`<table><tr><th>Bank</th>${D.topics.map(t=>`<th>${esc(t)}</th>`).join("")}</tr>`+D.banks.map(b=>`<tr><td><b>${esc(b)}</b></td>`+D.topics.map(t=>{const x=c[b][t];if(!x)return`<td data-tip="${esc(b+" × "+t)}: tidak ada berita">·</td>`;const neg=x.neg/x.n>.4;return `<td data-tip="${esc(b+" × "+t)}: ${x.n} berita, ${x.neg} negatif (${Math.round(x.neg/x.n*100)}%)" style="background:color-mix(in srgb,${neg?"var(--neg)":"var(--bri)"} ${12+x.n/mx*60}%,transparent)">${x.n}</td>`}).join("")+"</tr>").join("")+"</table>"}
+function news(L){const l=L.filter(a=>st.bank==="Semua"||a.banks.includes(st.bank)).slice(0,30);
+ $("#news").innerHTML=l.length?l.map(a=>`<div class="n"><a href="${esc(a.link)}" target="_blank" rel="noopener">${esc(a.title)}</a><div class="m"><span class="tg ${a.sentiment}" data-tip="Sentimen ditentukan dari kata kunci pada judul">${a.sentiment}</span><span class="tg" data-tip="Topik ditentukan dari kata kunci pada judul">${esc(a.topic)}</span>${esc(a.banks.join(", "))}${a.region?" · "+esc(a.region):""} · ${esc(a.source)} · ${a.t.toLocaleDateString("id-ID")}${a.dup?` · +${a.dup} media lain`:""}</div></div>`).join(""):'<p class="note">Tidak ada berita pada filter ini. Perluas periode atau wilayah.</p>'}
+const tip=$("#tip");let cur=null;
+const hide=()=>{tip.style.display="none";cur=null},
+ show=(t,x,y,up)=>{tip.textContent=t.dataset.tip;tip.style.display="block";const w=tip.offsetWidth,h=tip.offsetHeight;tip.style.left=Math.max(8,Math.min(x,innerWidth-w-8))+"px";tip.style.top=Math.max(8,up?y-h-24:(y+h>innerHeight?y-h-28:y))+"px"},
+ at=e=>{const el=document.elementFromPoint(e.clientX,e.clientY);return el&&el.closest("[data-tip]")};
+document.addEventListener("pointermove",e=>{
+ if(e.pointerType==="mouse"){const t=e.target.closest&&e.target.closest("[data-tip]");t?show(t,e.clientX+14,e.clientY+16):hide()}
+ else if(e.buttons){const t=at(e);if(t){cur=t;show(t,e.clientX-24,e.clientY,1)}}});
+document.addEventListener("pointerdown",e=>{if(e.pointerType==="mouse")return;const t=at(e);if(t&&t!==cur){cur=t;show(t,e.clientX-24,e.clientY,1)}else hide()});
+document.documentElement.addEventListener("mouseleave",hide);
+document.addEventListener("focusin",e=>{const t=e.target.closest("[data-tip]");if(t){const r=t.getBoundingClientRect();show(t,r.left,r.bottom+6)}});
+document.addEventListener("focusout",hide);
+document.addEventListener("scroll",hide,true);
+go();
+</script></body></html>

@@ -22,3 +22,8 @@ Dashboard berita dan isu BRI dibanding bank lain di Jawa Timur. Tanpa data inter
 - Hanya judul dan tautan yang disimpan (hak cipta). Cek ketentuan Google News dan sumber sebelum penggunaan skala besar.
 - Daftar `BANKS`, `REGIONS`, `TOPICS` di `pipeline.py` mudah diubah.
 - Ide lanjutan: media sosial, ulasan Play Store, alert Telegram, benchmark DPK/kredit/NPL dari OJK, tanya-jawab RAG atas arsip.
+
+## Halaman Peluang Ekspansi (`ekspansi.html`)
+Mengumpulkan berita yang menandakan peluang perluasan kantor cabang: proyek strategis dan infrastruktur, perumahan baru, industri dan investasi, energi, pasar dan koperasi desa, serta kampus, rumah sakit, dan wisata. Dibuat oleh `pipeline.py` ke `expansion.js` (riwayat di `data/expansion.json`). Kategori dan bobot ada di `EXP` dalam `pipeline.py`.
+Catatan: jika judul tidak menyebut wilayah, wilayah diambil dari kueri pencarian, jadi sesekali bisa meleset. Indeks adalah sinyal awal, bukan rekomendasi buka cabang.
+File bersama: `style.css` (tema putih-biru) dan `tip.js` (tooltip laptop dan HP).

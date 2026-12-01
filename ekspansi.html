@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Peluang Ekspansi Cabang: Pantau Bank Jatim</title><link rel="stylesheet" href="style.css"></head><body>
+<div id="demo" class="demo" hidden>Data contoh sintetis untuk uji tampilan. Jalankan <code>python pipeline.py</code> untuk data berita nyata.</div>
+<header><div class="w"><nav><a href="index.html">Monitor Berita</a><a class="on" href="ekspansi.html">Peluang Ekspansi</a></nav><h1>Peluang Ekspansi Cabang</h1><p class="sub">Berita proyek strategis, perumahan baru, industri, dan sinyal lain yang membuka peluang perluasan jangkauan kantor cabang di Jawa Timur. <span id="upd"></span></p></div></header>
+<main>
+<div class="bar"><label>Periode <select id="fd"><option value="7">7 hari</option><option value="30" selected>30 hari</option><option value="90">90 hari</option></select></label>
+<label>Kategori <select id="fc"></select></label><label>Wilayah di daftar berita <select id="fr"></select></label></div>
+<section class="kpi" data-tip="Jumlah klaster berita sinyal peluang pada periode dan kategori terpilih."><span>Berita sinyal peluang</span><b id="k1"></b></section>
+<section class="kpi" data-tip="Wilayah dengan indeks peluang tertinggi (indeks 100)."><span>Wilayah teratas</span><b id="k2" style="font-size:22px;padding-top:6px"></b></section>
+<section class="kpi" data-tip="Kategori sinyal dengan berita terbanyak."><span>Kategori dominan</span><b id="k3" style="font-size:17px;padding-top:8px"></b></section>
+<section class="kpi" data-tip="Jumlah wilayah yang punya berita sinyal pada periode dan kategori terpilih."><span>Wilayah dengan sinyal</span><b id="k4"></b></section>
+<section class="s6"><h2>Indeks peluang per wilayah <span class="i" tabindex="0" data-tip="Seluruh wilayah yang dipantau, diurutkan dari indeks tertinggi. Arahkan kursor atau ketuk batang untuk rincian kategori.">ⓘ</span></h2><div id="rank"></div>
+<p class="note">Indeks relatif (wilayah teratas = 100): jumlah berita dibobot kategori (proyek, perumahan, industri bobot 3; energi, perdagangan 2; lainnya 1), tambah 25% per media pendamping (maks 3 media).</p></section>
+<section class="s6"><h2>Peta sinyal: wilayah × kategori <span class="i" tabindex="0" data-tip="Jumlah berita per sel. Makin pekat biru, makin banyak berita.">ⓘ</span></h2><div class="scroll" id="heat"></div></section>
+<section><h2>Berita pendukung ekspansi <span class="i" tabindex="0" data-tip="30 berita terbaru sesuai filter. Arahkan kursor atau ketuk label kategori untuk melihat kaitannya dengan peluang bank.">ⓘ</span></h2><div id="news"></div>
+<p class="note">Hanya judul dan tautan sumber. Ini sinyal awal, bukan rekomendasi pembukaan cabang: validasi dengan data potensi wilayah, kepadatan kantor existing, dan analisis kelayakan.</p></section>
+</main>
+<script src="expansion.js"></script>
+<script>
+const D=window.EXP,$=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const A=D.articles.map(a=>({...a,t:new Date(a.date)})),C=Object.keys(D.cats),st={days:30,cat:"",region:""};
+const WHY={"Proyek strategis & infrastruktur":"Konstruksi menarik kontraktor, pekerja, dan UMKM pendukung: peluang kredit modal kerja, payroll, dan dana.","Perumahan & properti":"Hunian baru berarti calon debitur KPR, nasabah tabungan, dan kebutuhan layanan di dekat permukiman.","Industri & investasi":"Pabrik dan kawasan industri membawa tenaga kerja, pemasok lokal, dan transaksi korporasi.","Energi & migas":"Proyek energi menggerakkan rantai pasok lokal dan arus uang di wilayah sekitar.","Perdagangan & koperasi":"Pasar, ritel, dan koperasi desa memperbesar transaksi harian dan peluang agen atau layanan mikro.","Pendidikan, kesehatan & wisata":"Kampus, rumah sakit, dan wisata menambah arus pengunjung dan kebutuhan layanan keuangan."};
+$("#demo").hidden=!D.demo;$("#upd").textContent="Diperbarui "+new Date(D.generated).toLocaleString("id-ID");
+const fill=(id,a)=>$(id).innerHTML=a.map(v=>`<option value="${esc(v[0])}">${esc(v[1])}</option>`).join("");
+fill("#fc",[["","Semua kategori"],...C.map(c=>[c,c])]);fill("#fr",[["","Seluruh Jawa Timur"],...D.regions.map(r=>[r,r])]);
+$("#fd").onchange=e=>{st.days=+e.target.value;go()};$("#fc").onchange=e=>{st.cat=e.target.value;go()};$("#fr").onchange=e=>{st.region=e.target.value;go()};
+const sc=a=>(Math.max(...a.cats.map(c=>D.cats[c]))+.5*(a.cats.length-1))*(1+Math.min(a.dup,3)*.25);
+function go(){
+ const L=A.filter(a=>a.t>=Date.now()-st.days*864e5&&(!st.cat||a.cats.includes(st.cat))),R={},cc={};
+ L.forEach(a=>{a.cats.forEach(c=>cc[c]=(cc[c]||0)+1);if(!a.region)return;const r=R[a.region]=R[a.region]||{n:0,s:0,c:{}};r.n++;r.s+=sc(a);a.cats.forEach(c=>r.c[c]=(r.c[c]||0)+1)});
+ const rk=Object.entries(R).sort((x,y)=>y[1].s-x[1].s),mx=rk.length?rk[0][1].s:1,top=rk,ix=r=>Math.round(r.s/mx*100),tc=Object.entries(cc).sort((x,y)=>y[1]-x[1])[0];
+ $("#k1").textContent=L.length;$("#k2").textContent=rk.length?rk[0][0]:"-";$("#k3").textContent=tc?`${tc[0]} (${tc[1]})`:"-";$("#k4").textContent=`${rk.length} dari ${D.regions.length}`;
+ $("#rank").innerHTML=top.length?top.map(([k,v])=>{const bd=Object.entries(v.c).sort((x,y)=>y[1]-x[1]).map(e=>e[0]+": "+e[1]).join("\n");
+  return `<div class="row" data-tip="${esc(k)}: ${v.n} berita, indeks ${ix(v)}\n${esc(bd)}"><b>${esc(k)}</b><div class="trk"><i style="width:${ix(v)}%;background:var(--bri)"></i></div><span>${ix(v)}</span></div>`}).join(""):'<p class="note">Belum ada berita bertanda wilayah pada filter ini.</p>';
+ let mc=1;top.forEach(([k,v])=>Object.values(v.c).forEach(n=>mc=Math.max(mc,n)));
+ $("#heat").innerHTML=`<table><tr><th>Wilayah</th>${C.map(c=>`<th style="font-size:11.5px;min-width:84px">${esc(c)}</th>`).join("")}</tr>`+top.map(([k,v])=>`<tr><td><b>${esc(k)}</b></td>`+C.map(c=>{const n=v.c[c];return n?`<td data-tip="${esc(k+" × "+c)}: ${n} berita" style="background:color-mix(in srgb,var(--bri) ${12+n/mc*65}%,transparent)">${n}</td>`:`<td data-tip="${esc(k+" × "+c)}: tidak ada berita">·</td>`}).join("")+"</tr>").join("")+"</table>";
+ const l=L.filter(a=>!st.region||a.region===st.region).slice(0,30);
+ $("#news").innerHTML=l.length?l.map(a=>`<div class="n"><a href="${esc(a.link)}" target="_blank" rel="noopener">${esc(a.title)}</a><div class="m">${a.cats.map(c=>`<span class="tg" data-tip="${esc(WHY[c]||"")}">${esc(c)}</span>`).join("")}${a.region?esc(a.region)+" · ":""}${esc(a.source)} · ${a.t.toLocaleDateString("id-ID")}${a.dup?` · +${a.dup} media lain`:""}</div></div>`).join(""):'<p class="note">Tidak ada berita pada filter ini. Perluas periode atau wilayah.</p>'}
+go();
+</script><script src="tip.js"></script></body></html>

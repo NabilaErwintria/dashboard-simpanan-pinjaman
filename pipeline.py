@@ -2,7 +2,7 @@
 Pakai:  python pipeline.py          (data nyata, butuh internet)
         python pipeline.py --demo   (data contoh sintetis, untuk uji tampilan)
 Hanya library standar Python 3.9+."""
-import json, re, sys, time, random, difflib, urllib.request, urllib.parse
+import json, re, sys, urllib.error, time, random, difflib, urllib.request, urllib.parse
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
@@ -21,9 +21,8 @@ BANKS = {  # nama tampil -> alias (dicocokkan sebagai kata utuh)
     "BTN": ["btn"],
     "CIMB Niaga": ["cimb", "cimb niaga"],
 }
-PANTURA = ["Bojonegoro", "Gresik", "Lamongan", "Tuban"]
-REGIONS = PANTURA + ["Surabaya", "Sidoarjo", "Malang", "Jember", "Kediri", "Banyuwangi",
-                     "Madiun", "Jombang", "Mojokerto", "Pasuruan", "Probolinggo"]
+REGIONS = ["Bojonegoro", "Gresik", "Lamongan", "Tuban", "Surabaya", "Sidoarjo", "Jombang", "Mojokerto", "Bangkalan", "Sampang", "Pamekasan", "Sumenep", "Kota Mojokerto"]
+BY_LEN = sorted(REGIONS, key=len, reverse=True)  # cocokkan nama terpanjang dulu: "Kota Mojokerto" sebelum "Mojokerto"
 TOPICS = {
     "Kredit & KUR": ["kur", "kredit", "pinjaman", "pembiayaan", "umkm", "plafon"],
     "Digital & aplikasi": ["aplikasi", "mobile", "brimo", "livin", "qris", "digital", "internet banking"],
@@ -43,30 +42,40 @@ def has(text, words):
 def tag(title):
     t = title.lower()
     banks = [b for b, al in BANKS.items() if has(t, al)]
-    region = next((r for r in REGIONS if r.lower() in t), "")
+    region = next((r for r in BY_LEN if r.lower() in t), "")
     topic = next((k for k, w in TOPICS.items() if has(t, w)), "Lainnya")
     s = sum(w in t for w in POS) - sum(w in t for w in NEG)
     return banks, region, topic, ("positif" if s > 0 else "negatif" if s < 0 else "netral")
 
-def fetch(query):
-    url = "https://news.google.com/rss/search?q=" + urllib.parse.quote(query + " when:7d") + "&hl=id&gl=ID&ceid=ID:id"
+def fetch(query, when="7d"):
+    url = "https://news.google.com/rss/search?q=" + urllib.parse.quote(query + " when:" + when) + "&hl=id&gl=ID&ceid=ID:id"
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (pantau-bank-jatim)"})
-    out = []
-    with urllib.request.urlopen(req, timeout=20) as r:
-        for it in ET.fromstring(r.read()).iter("item"):
-            title = (it.findtext("title") or "").strip()
-            src = it.findtext("source") or ""
-            if src and title.endswith(" - " + src):
-                title = title[: -len(src) - 3]
-            try:
-                d = parsedate_to_datetime(it.findtext("pubDate")).astimezone(timezone.utc)
-            except Exception:
+    for attempt in range(4):  # kena batas laju (429/503) -> tunggu lalu coba lagi
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                body = r.read()
+            break
+        except urllib.error.HTTPError as e:
+            if e.code in (429, 503) and attempt < 3:
+                ra = e.headers.get("Retry-After", "")
+                time.sleep(float(ra) if ra.isdigit() else 8 * 2 ** attempt)  # 8, 16, 32 detik
                 continue
-            out.append({"title": title, "link": it.findtext("link"), "source": src, "date": d.isoformat()})
+            raise
+    out = []
+    for it in ET.fromstring(body).iter("item"):
+        title = (it.findtext("title") or "").strip()
+        src = it.findtext("source") or ""
+        if src and title.endswith(" - " + src):
+            title = title[: -len(src) - 3]
+        try:
+            d = parsedate_to_datetime(it.findtext("pubDate")).astimezone(timezone.utc)
+        except Exception:
+            continue
+        out.append({"title": title, "link": it.findtext("link"), "source": src, "date": d.isoformat()})
     return out
 
 def collect():
-    queries = [f"{b} Jawa Timur" for b in BANKS] + [f"{b} {c}" for b in ("BRI", "Mandiri", "BNI", "BCA") for c in PANTURA]
+    queries = [f"{b} Jawa Timur" for b in BANKS] + [f"BRI {c}" for c in REGIONS] + [f"bank {c}" for c in REGIONS]
     seen = {}
     for q in queries:
         try:
@@ -74,7 +83,7 @@ def collect():
                 seen[a["link"]] = a
         except Exception as e:
             print("GAGAL:", q, e, file=sys.stderr)  # sumber gagal tidak menghentikan pipeline
-        time.sleep(0.6)
+        time.sleep(1.5 + random.random())
     rows = []
     for a in seen.values():
         a["banks"], a["region"], a["topic"], a["sentiment"] = tag(a["title"])
@@ -120,12 +129,79 @@ def demo():
                      "date": d.isoformat(), "banks": banks, "region": region, "topic": topic, "sentiment": sent, "dup": random.choice([0, 0, 1, 3])})
     return rows
 
+EXP = {  # kategori peluang ekspansi -> (bobot, kata kunci)
+    "Proyek strategis & infrastruktur": (3, ["proyek strategis", "psn", "tol", "pelabuhan", "bandara", "bendungan", "kek", "kereta", "jalan lingkar", "infrastruktur"]),
+    "Perumahan & properti": (3, ["perumahan", "kpr", "rumah subsidi", "flpp", "apartemen", "hunian", "properti", "kota baru"]),
+    "Industri & investasi": (3, ["investasi", "pabrik", "industri", "kawasan industri", "smelter", "pmdn", "pma", "relokasi", "jiipe"]),
+    "Energi & migas": (2, ["migas", "kilang", "lng", "pltu", "pltg", "blok cepu", "energi", "tambang"]),
+    "Perdagangan & koperasi": (2, ["pasar", "mal", "pusat perbelanjaan", "koperasi desa merah putih", "kopdes", "kdmp", "ritel"]),
+    "Pendidikan, kesehatan & wisata": (1, ["kampus", "universitas", "rumah sakit", "wisata", "sekolah"]),
+}
+
+def tag_exp(title):
+    t = title.lower()
+    return [c for c, (_, k) in EXP.items() if has(t, k)], next((r for r in BY_LEN if r.lower() in t), "")
+
+def collect_exp():
+    qs = [(f"{c} proyek strategis infrastruktur investasi", c) for c in REGIONS] + [(f"{c} perumahan properti kawasan industri", c) for c in REGIONS]
+    seen = {}
+    for q, reg in qs:
+        try:
+            for a in fetch(q, "30d"):
+                a["cats"], a["region"] = tag_exp(a["title"])
+                a["region"] = a["region"] or reg  # wilayah dari kueri jika judul tidak menyebut
+                if a["cats"]:
+                    seen[a["link"]] = a
+        except Exception as e:
+            print("GAGAL:", q, e, file=sys.stderr)
+        time.sleep(1.5 + random.random())
+    return list(seen.values())
+
+def demo_exp():
+    random.seed(11)
+    tp = {"Proyek strategis & infrastruktur": ["Pembangunan tol {r} masuk proyek strategis", "Pelabuhan baru di {r} mulai dibangun"],
+          "Perumahan & properti": ["Kawasan perumahan baru di {r} tawarkan rumah subsidi", "Pengembang bangun hunian 1.000 unit di {r}"],
+          "Industri & investasi": ["Investasi pabrik baru di {r} serap ribuan tenaga kerja", "Kawasan industri {r} tambah penyewa"],
+          "Energi & migas": ["Proyek migas di {r} masuki tahap konstruksi"],
+          "Perdagangan & koperasi": ["Pasar modern baru dibuka di {r}", "Koperasi Desa Merah Putih {r} mulai beroperasi"],
+          "Pendidikan, kesehatan & wisata": ["Rumah sakit baru dibangun di {r}", "Kampus baru dibuka di {r}"]}
+    w = {r: 1 for r in REGIONS}
+    w.update({"Gresik": 6, "Tuban": 5, "Sidoarjo": 5, "Bojonegoro": 4, "Lamongan": 3})
+    now, rows = datetime.now(timezone.utc), []
+    for i in range(260):
+        c = random.choice(list(tp)); r = random.choices(list(w), list(w.values()))[0]
+        title = random.choice(tp[c]).format(r=r); cats, _ = tag_exp(title)
+        d = now - timedelta(days=random.random() ** 1.2 * 60, hours=random.random() * 6)
+        rows.append({"title": title, "link": "#contoh", "source": random.choice(["Contoh Media", "Jatim Contoh"]), "date": d.isoformat(),
+                     "cats": cats, "region": r, "dup": random.choice([0, 0, 1, 2, 4])})
+    return rows
+
+def build_exp(is_demo):
+    if is_demo:
+        arts = demo_exp()
+    else:
+        f = ROOT / "data" / "expansion.json"
+        old = json.loads(f.read_text("utf-8")) if f.exists() else []
+        old = [a for a in old if a.get("region") in REGIONS]  # buang berita dari wilayah yang sudah tidak dipantau
+        merged = {a["link"]: a for a in old}
+        merged.update({a["link"]: a for a in collect_exp()})
+        cut = (datetime.now(timezone.utc) - timedelta(days=KEEP_DAYS)).isoformat()
+        arts = cluster([a for a in merged.values() if a["date"] >= cut])
+        f.write_text(json.dumps(arts, ensure_ascii=False), "utf-8")
+    arts.sort(key=lambda a: a["date"], reverse=True)
+    data = {"generated": datetime.now(timezone.utc).isoformat(), "demo": is_demo, "cats": {k: v[0] for k, v in EXP.items()},
+            "regions": REGIONS, "articles": arts}
+    (ROOT / "expansion.js").write_text("window.EXP = " + json.dumps(data, ensure_ascii=False) + ";", "utf-8")
+    print(f"{len(arts)} berita peluang ekspansi ditulis ke expansion.js")
+
 def main():
     is_demo = "--demo" in sys.argv
     if is_demo:
         arts = demo()
     else:
         old = json.loads(STORE.read_text("utf-8")) if STORE.exists() else []
+        for a in old:  # wilayah di luar daftar sekarang dikosongkan
+            a["region"] = a["region"] if a.get("region") in REGIONS else ""
         merged = {a["link"]: a for a in old}
         merged.update({a["link"]: a for a in collect()})
         cut = (datetime.now(timezone.utc) - timedelta(days=KEEP_DAYS)).isoformat()
@@ -133,9 +209,12 @@ def main():
         STORE.write_text(json.dumps(arts, ensure_ascii=False), "utf-8")
     arts.sort(key=lambda a: a["date"], reverse=True)
     data = {"generated": datetime.now(timezone.utc).isoformat(), "demo": is_demo, "banks": list(BANKS),
-            "topics": list(TOPICS) + ["Lainnya"], "regions": REGIONS, "pantura": PANTURA, "articles": arts}
+            "topics": list(TOPICS) + ["Lainnya"], "regions": REGIONS, "articles": arts}
     (ROOT / "data.js").write_text("window.DATA = " + json.dumps(data, ensure_ascii=False) + ";", "utf-8")
     print(f"{len(arts)} artikel ditulis ke data.js ({'DEMO' if is_demo else 'nyata'})")
+    if not is_demo:
+        time.sleep(15)  # jeda antar tahap agar tidak kena batas Google News
+    build_exp(is_demo)
 
 if __name__ == "__main__":
     main()
